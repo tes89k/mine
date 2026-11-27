@@ -1,0 +1,1055 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minecraft HTML</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#000; font-family:'Segoe UI',Arial,sans-serif; user-select:none; }
+  canvas { display:block; }
+
+  #crosshair {
+    position:fixed; top:50%; left:50%; width:22px; height:22px;
+    transform:translate(-50%,-50%); pointer-events:none; z-index:10;
+    mix-blend-mode:difference;
+  }
+  #crosshair::before, #crosshair::after {
+    content:''; position:absolute; background:#fff;
+  }
+  #crosshair::before { left:50%; top:0; width:2px; height:100%; transform:translateX(-50%); }
+  #crosshair::after  { top:50%; left:0; height:2px; width:100%; transform:translateY(-50%); }
+
+  #minebar {
+    position:fixed; top:calc(50% + 24px); left:50%; transform:translateX(-50%);
+    width:80px; height:6px; background:rgba(0,0,0,.55); border-radius:3px;
+    overflow:hidden; opacity:0; transition:opacity .1s; z-index:10; pointer-events:none;
+  }
+  #minefill { height:100%; width:0%; background:linear-gradient(90deg,#8fe36b,#f7f36b); }
+
+  #hotbar {
+    position:fixed; bottom:14px; left:50%; transform:translateX(-50%);
+    display:flex; gap:4px; padding:4px; z-index:10;
+    background:rgba(0,0,0,.45); border:2px solid rgba(0,0,0,.7); border-radius:5px;
+  }
+  .slot {
+    width:50px; height:50px; border:2px solid #4a4a4a; border-radius:3px;
+    background-color:rgba(139,139,139,.35); background-size:cover;
+    image-rendering:pixelated; image-rendering:crisp-edges;
+    cursor:pointer; position:relative; transition:border-color .1s, transform .1s;
+  }
+  .slot.active { border-color:#fff; transform:scale(1.08); box-shadow:0 0 8px rgba(255,255,255,.5); }
+  .slot .num {
+    position:absolute; bottom:-1px; right:1px; font-size:10px; color:#fff;
+    text-shadow:1px 1px 0 #000; pointer-events:none;
+  }
+
+  #overlay {
+    position:fixed; inset:0; z-index:50; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; cursor:pointer;
+    background:radial-gradient(circle at 50% 40%, rgba(30,60,110,.85), rgba(0,0,0,.94));
+    color:#fff; text-align:center; padding:20px;
+  }
+  #overlay h1 {
+    font-size:56px; letter-spacing:6px; margin-bottom:8px;
+    text-shadow:0 4px 0 #2a4a1a, 0 6px 12px rgba(0,0,0,.8);
+    color:#a8e05f; font-weight:800;
+  }
+  #overlay .sub { color:#9bb; margin-bottom:28px; letter-spacing:2px; font-size:14px; }
+  #overlay .btn {
+    padding:14px 44px; background:#6b9c3a; border:3px solid #8ec456;
+    border-radius:6px; font-size:18px; font-weight:700; letter-spacing:2px;
+    color:#fff; text-shadow:0 2px 0 #3a5c1a; margin-bottom:30px;
+    box-shadow:0 6px 0 #3a5c1a, 0 8px 16px rgba(0,0,0,.5);
+  }
+  #overlay .btn:hover { background:#7cb444; }
+  .controls {
+    display:grid; grid-template-columns:auto auto; gap:6px 26px;
+    font-size:13px; color:#c8d8e0; background:rgba(0,0,0,.35);
+    padding:18px 28px; border-radius:8px; border:1px solid rgba(255,255,255,.1);
+  }
+  .controls b { color:#fff; }
+
+  #hud {
+    position:fixed; top:10px; left:10px; z-index:10; color:#fff;
+    font-size:12px; line-height:1.6; text-shadow:1px 1px 2px #000;
+    background:rgba(0,0,0,.35); padding:8px 12px; border-radius:5px;
+    pointer-events:none; font-family:monospace;
+  }
+
+  #water-tint {
+    position:fixed; inset:0; background:rgba(30,80,180,.35);
+    pointer-events:none; z-index:5; opacity:0; transition:opacity .2s;
+  }
+
+  #loading {
+    position:fixed; inset:0; z-index:100; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; background:#0d1117; color:#fff;
+  }
+  #loading .bar { width:260px; height:8px; background:#222; border-radius:4px; margin-top:18px; overflow:hidden; }
+  #loading .bar i { display:block; height:100%; width:40%; background:#6b9c3a; animation:load 1s infinite ease-in-out; }
+  @keyframes load { 0%{margin-left:-40%} 100%{margin-left:100%} }
+</style>
+</head>
+<body>
+
+<div id="loading">
+  <div style="font-size:22px;letter-spacing:3px;color:#a8e05f;">ГЕНЕРАЦИЯ МИРА</div>
+  <div class="bar"><i></i></div>
+</div>
+
+<div id="water-tint"></div>
+<div id="crosshair"></div>
+<div id="minebar"><div id="minefill"></div></div>
+<div id="hud"></div>
+<div id="hotbar"></div>
+
+<div id="overlay">
+  <h1>MINECRAFT</h1>
+  <div class="sub">HTML EDITION</div>
+  <div class="btn">ИГРАТЬ</div>
+  <div class="controls">
+    <span><b>W A S D</b></span><span>Движение</span>
+    <span><b>Пробел</b></span><span>Прыжок</span>
+    <span><b>Shift</b></span><span>Красться</span>
+    <span><b>Ctrl</b></span><span>Бег</span>
+    <span><b>ЛКМ</b></span><span>Сломать блок</span>
+    <span><b>ПКМ</b></span><span>Поставить блок</span>
+    <span><b>1 – 9 / Колесо</b></span><span>Выбор блока</span>
+    <span><b>ESC</b></span><span>Пауза</span>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+/* ============================================================
+   1. ГЕНЕРАЦИЯ ТЕКСТУР (атлас 4x4 по 32x32 px)
+   ============================================================ */
+const TILE = 32, ATLAS_COLS = 4;
+const atlasCanvas = document.createElement('canvas');
+atlasCanvas.width = atlasCanvas.height = TILE * ATLAS_COLS;
+const actx = atlasCanvas.getContext('2d');
+
+function hash(x, y) {
+  let n = Math.imul(x, 374761393) + Math.imul(y, 668265263);
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+function vnoise(x, y, scale) {
+  const xs = x / scale, ys = y / scale;
+  const x0 = Math.floor(xs), y0 = Math.floor(ys);
+  const fx = xs - x0, fy = ys - y0;
+  const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+  const a = hash(x0, y0), b = hash(x0 + 1, y0);
+  const c = hash(x0, y0 + 1), d = hash(x0 + 1, y0 + 1);
+  return (a * (1 - sx) + b * sx) * (1 - sy) + (c * (1 - sx) + d * sx) * sy;
+}
+function paint(tileIdx, fn) {
+  const ox = (tileIdx % ATLAS_COLS) * TILE;
+  const oy = Math.floor(tileIdx / ATLAS_COLS) * TILE;
+  const img = actx.createImageData(TILE, TILE);
+  const d = img.data;
+  for (let y = 0; y < TILE; y++) {
+    for (let x = 0; x < TILE; x++) {
+      const c = fn(x, y);
+      const i = (y * TILE + x) * 4;
+      d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2];
+      d[i + 3] = c.length > 3 ? c[3] : 255;
+    }
+  }
+  actx.putImageData(img, ox, oy);
+}
+
+/* --- 0: трава сверху --- */
+paint(0, (x, y) => {
+  const v = vnoise(x, y, 10) * 0.5 + vnoise(x, y, 4) * 0.5;
+  const f = 0.75 + v * 0.5 + (Math.random() - 0.5) * 0.12;
+  return [96 * f, 158 * f, 62 * f];
+});
+
+/* --- 2: земля (сначала считаем функцию, используем и для бока) --- */
+const dirtPx = (x, y) => {
+  const v = vnoise(x, y, 9) * 0.5 + vnoise(x, y, 4) * 0.5;
+  const f = 0.72 + v * 0.52 + (Math.random() - 0.5) * 0.16;
+  return [134 * f, 96 * f, 67 * f];
+};
+paint(2, dirtPx);
+
+/* --- 1: бок травы --- */
+paint(1, (x, y) => {
+  const edge = 6 + Math.floor(vnoise(x, 0, 5) * 7);
+  if (y < edge) {
+    const v = vnoise(x, y, 9) * 0.5 + vnoise(x, y, 4) * 0.5;
+    const f = 0.72 + v * 0.5 + (Math.random() - 0.5) * 0.12;
+    return [96 * f, 158 * f, 62 * f];
+  }
+  return dirtPx(x, y);
+});
+
+/* --- 3: камень --- */
+paint(3, (x, y) => {
+  const v = vnoise(x, y, 9) * 0.6 + vnoise(x, y, 4) * 0.4;
+  const f = 0.78 + v * 0.42 + (Math.random() - 0.5) * 0.1;
+  return [128 * f, 128 * f, 131 * f];
+});
+
+/* --- 4: булыжник --- */
+paint(4, (x, y) => {
+  const cell = 8;
+  const gx = Math.floor(x / cell), gy = Math.floor(y / cell);
+  let f = 0.72 + hash(gx * 13 + 1, gy * 7 + 3) * 0.45;
+  const lx = x % cell, ly = y % cell;
+  if (lx === 0 || ly === 0) f *= 0.55;
+  if (lx === cell - 1 && hash(gx + 5, gy) > 0.55) f *= 0.7;
+  f += (Math.random() - 0.5) * 0.09;
+  return [132 * f, 132 * f, 134 * f];
+});
+
+/* --- 5: бревно (бок) --- */
+paint(5, (x, y) => {
+  const colVar = hash(x, 0) * 0.3;
+  const f = 0.72 + colVar + vnoise(x, y, 6) * 0.16 + (Math.random() - 0.5) * 0.06;
+  return [110 * f, 80 * f, 50 * f];
+});
+
+/* --- 6: бревно (спил) --- */
+paint(6, (x, y) => {
+  const d = Math.hypot(x - 15.5, y - 15.5);
+  const ring = Math.sin(d * 1.15) * 0.5 + 0.5;
+  const f = 0.78 + ring * 0.3 + (Math.random() - 0.5) * 0.05;
+  return [162 * f, 128 * f, 80 * f];
+});
+
+/* --- 7: листва --- */
+paint(7, (x, y) => {
+  const v = vnoise(x, y, 6);
+  const f = 0.58 + v * 0.7 + (Math.random() - 0.5) * 0.28;
+  return [62 * f, 112 * f, 46 * f];
+});
+
+/* --- 8: песок --- */
+paint(8, (x, y) => {
+  const f = 0.86 + vnoise(x, y, 7) * 0.2 + (Math.random() - 0.5) * 0.1;
+  return [222 * f, 210 * f, 162 * f];
+});
+
+/* --- 9: доски --- */
+paint(9, (x, y) => {
+  const row = Math.floor(y / 8);
+  const f = 0.78 + hash(row, 3) * 0.16 + vnoise(x, y, 10) * 0.14 + (Math.random() - 0.5) * 0.06;
+  let c = [162 * f, 130 * f, 80 * f];
+  if (y % 8 === 0) c = [c[0] * 0.62, c[1] * 0.62, c[2] * 0.62];
+  if ((x + row * 13) % 32 === 0) c = [c[0] * 0.7, c[1] * 0.7, c[2] * 0.7];
+  return c;
+});
+
+/* --- 10: вода (полупрозрачная) --- */
+paint(10, (x, y) => {
+  const v = vnoise(x, y, 8) * 0.6 + vnoise(x, y, 3) * 0.4;
+  const f = 0.82 + v * 0.3;
+  return [52 * f, 105 * f, 190 * f, 185];
+});
+
+/* --- 11: бедрок --- */
+paint(11, (x, y) => {
+  const v = vnoise(x, y, 5);
+  const f = 0.38 + v * 0.62 + (Math.random() - 0.5) * 0.22;
+  return [112 * f, 112 * f, 116 * f];
+});
+
+/* --- 12: стекло --- */
+paint(12, (x, y) => {
+  const b = (x === 0 || y === 0 || x === TILE - 1 || y === TILE - 1);
+  const i = (x === 1 || y === 1 || x === TILE - 2 || y === TILE - 2);
+  if (b) return [205, 225, 240, 255];
+  if (i) return [175, 200, 220, 110];
+  return [200, 230, 245, 26];
+});
+
+/* --- 13-15: руды --- */
+function paintOre(tile, color) {
+  const blobs = [];
+  for (let i = 0; i < 6; i++) {
+    blobs.push([4 + Math.random() * 24, 4 + Math.random() * 24, 2.4 + Math.random() * 2.6]);
+  }
+  paint(tile, (x, y) => {
+    for (const [bx, by, br] of blobs) {
+      if (Math.hypot(x - bx, y - by) < br) {
+        const f = 0.85 + (Math.random() - 0.5) * 0.32;
+        return [color[0] * f, color[1] * f, color[2] * f];
+      }
+    }
+    const v = vnoise(x, y, 9) * 0.6 + vnoise(x, y, 4) * 0.4;
+    const f = 0.78 + v * 0.42 + (Math.random() - 0.5) * 0.1;
+    return [128 * f, 128 * f, 131 * f];
+  });
+}
+paintOre(13, [42, 42, 48]);      // уголь
+paintOre(14, [205, 165, 132]);   // железо
+paintOre(15, [110, 232, 232]);   // алмаз
+
+/* ============================================================
+   2. ОПРЕДЕЛЕНИЯ БЛОКОВ
+   ============================================================ */
+const B = {
+  AIR: 0, GRASS: 1, DIRT: 2, STONE: 3, COBBLE: 4, LOG: 5, LEAVES: 6,
+  SAND: 7, PLANKS: 8, WATER: 9, BEDROCK: 10, GLASS: 11,
+  COAL: 12, IRON: 13, DIAMOND: 14
+};
+
+// top / bottom / side — индексы тайлов в атласе
+const BLOCKS = {
+  [B.GRASS]:   { name: 'Трава',      top: 0,  bottom: 2,  side: 1,  hard: 0.45, transparent: false },
+  [B.DIRT]:    { name: 'Земля',      top: 2,  bottom: 2,  side: 2,  hard: 0.40, transparent: false },
+  [B.STONE]:   { name: 'Камень',     top: 3,  bottom: 3,  side: 3,  hard: 1.20, transparent: false },
+  [B.COBBLE]:  { name: 'Булыжник',   top: 4,  bottom: 4,  side: 4,  hard: 1.50, transparent: false },
+  [B.LOG]:     { name: 'Бревно',     top: 6,  bottom: 6,  side: 5,  hard: 1.00, transparent: false },
+  [B.LEAVES]:  { name: 'Листва',     top: 7,  bottom: 7,  side: 7,  hard: 0.20, transparent: false },
+  [B.SAND]:    { name: 'Песок',      top: 8,  bottom: 8,  side: 8,  hard: 0.40, transparent: false },
+  [B.PLANKS]:  { name: 'Доски',      top: 9,  bottom: 9,  side: 9,  hard: 1.20, transparent: false },
+  [B.WATER]:   { name: 'Вода',       top: 10, bottom: 10, side: 10, hard: Infinity, transparent: true },
+  [B.BEDROCK]: { name: 'Бедрок',     top: 11, bottom: 11, side: 11, hard: Infinity, transparent: false },
+  [B.GLASS]:   { name: 'Стекло',     top: 12, bottom: 12, side: 12, hard: 0.30, transparent: true },
+  [B.COAL]:    { name: 'Уголь',      top: 13, bottom: 13, side: 13, hard: 2.50, transparent: false },
+  [B.IRON]:    { name: 'Железо',     top: 14, bottom: 14, side: 14, hard: 3.00, transparent: false },
+  [B.DIAMOND]: { name: 'Алмаз',      top: 15, bottom: 15, side: 15, hard: 3.50, transparent: false }
+};
+
+/* ============================================================
+   3. ПАРАМЕТРЫ МИРА
+   ============================================================ */
+const CHUNK = 16;
+const CX = 6, CZ = 6;
+const W = CHUNK * CX;      // 96
+const D = CHUNK * CZ;      // 96
+const H = 48;
+const SEA = 12;
+
+const blocks = new Uint8Array(W * D * H);
+const idx = (x, y, z) => x + z * W + y * W * D;
+
+function getBlock(x, y, z) {
+  if (x < 0 || x >= W || z < 0 || z >= D || y >= H) return 0;
+  if (y < 0) return B.BEDROCK;
+  return blocks[x + z * W + y * W * D];
+}
+function setBlockRaw(x, y, z, id) {
+  if (x < 0 || x >= W || z < 0 || z >= D || y < 0 || y >= H) return;
+  blocks[x + z * W + y * W * D] = id;
+}
+
+/* --- Шум Перлина --- */
+class Perlin {
+  constructor(seed) {
+    const perm = new Uint8Array(256);
+    for (let i = 0; i < 256; i++) perm[i] = i;
+    let s = seed;
+    const rnd = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+    for (let i = 255; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1));
+      const t = perm[i]; perm[i] = perm[j]; perm[j] = t;
+    }
+    this.p = new Uint8Array(512);
+    for (let i = 0; i < 512; i++) this.p[i] = perm[i & 255];
+  }
+  fade(t) { return t * t * t * (t * (t * 6 - 15) + 10); }
+  lerp(a, b, t) { return a + t * (b - a); }
+  grad(h, x, y) {
+    switch (h & 3) { case 0: return x + y; case 1: return -x + y; case 2: return x - y; default: return -x - y; }
+  }
+  noise2(x, y) {
+    const X = Math.floor(x) & 255, Y = Math.floor(y) & 255;
+    const xf = x - Math.floor(x), yf = y - Math.floor(y);
+    const u = this.fade(xf), v = this.fade(yf);
+    const p = this.p;
+    const aa = p[p[X] + Y], ab = p[p[X] + Y + 1];
+    const ba = p[p[X + 1] + Y], bb = p[p[X + 1] + Y + 1];
+    const x1 = this.lerp(this.grad(aa, xf, yf), this.grad(ba, xf - 1, yf), u);
+    const x2 = this.lerp(this.grad(ab, xf, yf - 1), this.grad(bb, xf - 1, yf - 1), u);
+    return this.lerp(x1, x2, v);
+  }
+}
+const noise = new Perlin(20240612);
+
+/* --- Генерация --- */
+function generateWorld() {
+  blocks.fill(0);
+
+  for (let x = 0; x < W; x++) {
+    for (let z = 0; z < D; z++) {
+      let h = 16;
+      h += noise.noise2(x * 0.015, z * 0.015) * 9;
+      h += noise.noise2(x * 0.042, z * 0.042) * 3.5;
+      h += noise.noise2(x * 0.095, z * 0.095) * 1.3;
+
+      const m = noise.noise2(x * 0.007 + 100, z * 0.007 + 100);
+      if (m > 0.22) h += (m - 0.22) * 46;
+
+      h = Math.max(2, Math.min(H - 12, Math.floor(h)));
+
+      const sandy = h <= SEA + 1;
+      for (let y = 0; y <= h; y++) {
+        let b;
+        if (y === 0) b = B.BEDROCK;
+        else if (y === h) b = sandy ? B.SAND : B.GRASS;
+        else if (y > h - 4) b = sandy ? B.SAND : B.DIRT;
+        else b = B.STONE;
+        setBlockRaw(x, y, z, b);
+      }
+      for (let y = h + 1; y <= SEA; y++) setBlockRaw(x, y, z, B.WATER);
+    }
+  }
+
+  // Руды
+  const scatter = (type, veins, size, minY, maxY) => {
+    for (let i = 0; i < veins; i++) {
+      const x = Math.floor(Math.random() * W);
+      const z = Math.floor(Math.random() * D);
+      const y = minY + Math.floor(Math.random() * (maxY - minY));
+      for (let j = 0; j < size; j++) {
+        const ox = x + Math.floor(Math.random() * 3) - 1;
+        const oy = y + Math.floor(Math.random() * 3) - 1;
+        const oz = z + Math.floor(Math.random() * 3) - 1;
+        if (getBlock(ox, oy, oz) === B.STONE) setBlockRaw(ox, oy, oz, type);
+      }
+    }
+  };
+  scatter(B.COAL, 220, 9, 3, 40);
+  scatter(B.IRON, 140, 7, 2, 32);
+  scatter(B.DIAMOND, 34, 5, 2, 16);
+
+  // Деревья
+  for (let i = 0; i < 190; i++) {
+    const x = 4 + Math.floor(Math.random() * (W - 8));
+    const z = 4 + Math.floor(Math.random() * (D - 8));
+    let y = H - 1;
+    while (y > 0 && getBlock(x, y, z) === 0) y--;
+    if (getBlock(x, y, z) !== B.GRASS) continue;
+    placeTree(x, y + 1, z);
+  }
+}
+
+function placeTree(x, y, z) {
+  const h = 4 + Math.floor(Math.random() * 3);
+  for (let i = 0; i < h; i++) setBlockRaw(x, y + i, z, B.LOG);
+  const top = y + h;
+  for (let dy = -2; dy <= 1; dy++) {
+    const r = dy <= -1 ? 2 : 1;
+    for (let dx = -r; dx <= r; dx++) {
+      for (let dz = -r; dz <= r; dz++) {
+        if (dx === 0 && dz === 0 && dy <= 0) continue;
+        if (Math.abs(dx) === r && Math.abs(dz) === r && Math.random() < 0.65) continue;
+        const yy = top + dy;
+        if (getBlock(x + dx, yy, z + dz) === 0) setBlockRaw(x + dx, yy, z + dz, B.LEAVES);
+      }
+    }
+  }
+}
+
+/* ============================================================
+   4. THREE.JS СЦЕНА
+   ============================================================ */
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.domElement.style.display = 'block';
+document.body.insertBefore(renderer.domElement, document.body.firstChild);
+
+const scene = new THREE.Scene();
+const DAY_COLOR = new THREE.Color(0x8fc4f0);
+const NIGHT_COLOR = new THREE.Color(0x080b18);
+const skyColor = new THREE.Color();
+scene.background = skyColor;
+scene.fog = new THREE.Fog(0x8fc4f0, 45, 95);
+
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 250);
+camera.rotation.order = 'YXZ';
+
+const ambient = new THREE.AmbientLight(0xffffff, 0.7);
+scene.add(ambient);
+
+const sun = new THREE.DirectionalLight(0xffffff, 0.85);
+scene.add(sun);
+scene.add(sun.target);
+
+/* --- Материалы --- */
+const atlasTex = new THREE.CanvasTexture(atlasCanvas);
+atlasTex.magFilter = THREE.NearestFilter;
+atlasTex.minFilter = THREE.NearestFilter;
+atlasTex.generateMipmaps = false;
+atlasTex.colorSpace = THREE.SRGBColorSpace;
+
+const opaqueMat = new THREE.MeshLambertMaterial({
+  map: atlasTex,
+  vertexColors: true
+});
+
+const transMat = new THREE.MeshLambertMaterial({
+  map: atlasTex,
+  vertexColors: true,
+  transparent: true,
+  depthWrite: false,
+  side: THREE.DoubleSide
+});
+
+/* ============================================================
+   5. ПОСТРОЕНИЕ ЧАНКОВ
+   ============================================================ */
+const FACES = [
+  { n: [0, 1, 0],  v: [[0,1,0],[0,1,1],[1,1,1],[1,1,0]], tex: 'top',    shade: 1.00 },
+  { n: [0, -1, 0], v: [[0,0,0],[1,0,0],[1,0,1],[0,0,1]], tex: 'bottom', shade: 0.48 },
+  { n: [0, 0, 1],  v: [[0,0,1],[1,0,1],[1,1,1],[0,1,1]], tex: 'side',   shade: 0.82 },
+  { n: [0, 0, -1], v: [[1,0,0],[0,0,0],[0,1,0],[1,1,0]], tex: 'side',   shade: 0.82 },
+  { n: [1, 0, 0],  v: [[1,0,1],[1,0,0],[1,1,0],[1,1,1]], tex: 'side',   shade: 0.66 },
+  { n: [-1, 0, 0], v: [[0,0,0],[0,0,1],[0,1,1],[0,1,0]], tex: 'side',   shade: 0.66 }
+];
+
+const chunkMeshes = new Map();
+
+function makeGeometry(data) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(data.pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(data.nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(data.uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(data.col, 3));
+  g.setIndex(data.idx);
+  g.computeBoundingSphere();
+  return g;
+}
+
+function buildChunk(cx, cz) {
+  const key = cx + ',' + cz;
+  const prev = chunkMeshes.get(key);
+  if (prev) {
+    if (prev.opaque) { scene.remove(prev.opaque); prev.opaque.geometry.dispose(); }
+    if (prev.trans) { scene.remove(prev.trans); prev.trans.geometry.dispose(); }
+    chunkMeshes.delete(key);
+  }
+
+  const O = { pos: [], nor: [], uv: [], col: [], idx: [] };
+  const T = { pos: [], nor: [], uv: [], col: [], idx: [] };
+  const x0 = cx * CHUNK, z0 = cz * CHUNK;
+
+  for (let lx = 0; lx < CHUNK; lx++) {
+    const x = x0 + lx;
+    for (let lz = 0; lz < CHUNK; lz++) {
+      const z = z0 + lz;
+      for (let y = 0; y < H; y++) {
+        const id = getBlock(x, y, z);
+        if (id === B.AIR) continue;
+        const def = BLOCKS[id];
+        const target = def.transparent ? T : O;
+
+        for (let f = 0; f < 6; f++) {
+          const face = FACES[f];
+          const nb = getBlock(x + face.n[0], y + face.n[1], z + face.n[2]);
+          if (nb !== B.AIR) {
+            const ndef = BLOCKS[nb];
+            if (!ndef.transparent) continue;
+            if (nb === id) continue;
+          }
+
+          const tile = def[face.tex];
+          const tc = tile % ATLAS_COLS;
+          const tr = (tile / ATLAS_COLS) | 0;
+          const u0 = tc / ATLAS_COLS, u1 = (tc + 1) / ATLAS_COLS;
+          const v1 = 1 - tr / ATLAS_COLS, v0 = 1 - (tr + 1) / ATLAS_COLS;
+          const quv = [u0, v0, u1, v0, u1, v1, u0, v1];
+
+          const base = target.pos.length / 3;
+          for (let i = 0; i < 4; i++) {
+            const vv = face.v[i];
+            target.pos.push(x + vv[0], y + vv[1], z + vv[2]);
+            target.nor.push(face.n[0], face.n[1], face.n[2]);
+            target.uv.push(quv[i * 2], quv[i * 2 + 1]);
+            target.col.push(face.shade, face.shade, face.shade);
+          }
+          target.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        }
+      }
+    }
+  }
+
+  const entry = {};
+  if (O.idx.length) {
+    const m = new THREE.Mesh(makeGeometry(O), opaqueMat);
+    m.frustumCulled = true;
+    scene.add(m);
+    entry.opaque = m;
+  }
+  if (T.idx.length) {
+    const m = new THREE.Mesh(makeGeometry(T), transMat);
+    m.renderOrder = 1;
+    scene.add(m);
+    entry.trans = m;
+  }
+  if (entry.opaque || entry.trans) chunkMeshes.set(key, entry);
+}
+
+function rebuildChunk(cx, cz) {
+  if (cx < 0 || cx >= CX || cz < 0 || cz >= CZ) return;
+  buildChunk(cx, cz);
+}
+
+function setBlockAndUpdate(x, y, z, id) {
+  if (x < 0 || x >= W || y < 0 || y >= H || z < 0 || z >= D) return;
+  blocks[idx(x, y, z)] = id;
+
+  const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK);
+  const dirty = new Set([cx + ',' + cz]);
+  const lx = x % CHUNK, lz = z % CHUNK;
+  if (lx === 0 && cx > 0) dirty.add((cx - 1) + ',' + cz);
+  if (lx === CHUNK - 1 && cx < CX - 1) dirty.add((cx + 1) + ',' + cz);
+  if (lz === 0 && cz > 0) dirty.add(cx + ',' + (cz - 1));
+  if (lz === CHUNK - 1 && cz < CZ - 1) dirty.add(cx + ',' + (cz + 1));
+
+  for (const k of dirty) {
+    const [a, b] = k.split(',').map(Number);
+    rebuildChunk(a, b);
+  }
+}
+
+/* ============================================================
+   6. ИГРОК
+   ============================================================ */
+const PW = 0.3;        // половина ширины
+const PH = 1.8;        // высота
+const EYE = 1.62;
+
+const player = {
+  pos: new THREE.Vector3(W / 2 + 0.5, 30, D / 2 + 0.5),
+  vel: new THREE.Vector3(),
+  onGround: false,
+  yaw: 0,
+  pitch: 0
+};
+
+function findSpawn() {
+  const x = Math.floor(W / 2), z = Math.floor(D / 2);
+  for (let y = H - 1; y > 0; y--) {
+    const b = getBlock(x, y, z);
+    if (b !== 0 && !BLOCKS[b].transparent) {
+      return new THREE.Vector3(x + 0.5, y + 1.02, z + 0.5);
+    }
+  }
+  return new THREE.Vector3(x + 0.5, 32, z + 0.5);
+}
+
+function collides(px, py, pz) {
+  const minX = Math.floor(px - PW), maxX = Math.floor(px + PW);
+  const minY = Math.floor(py), maxY = Math.floor(py + PH - 0.0001);
+  const minZ = Math.floor(pz - PW), maxZ = Math.floor(pz + PW);
+
+  for (let y = minY; y <= maxY; y++) {
+    for (let z = minZ; z <= maxZ; z++) {
+      for (let x = minX; x <= maxX; x++) {
+        const b = getBlock(x, y, z);
+        if (b !== 0 && !BLOCKS[b].transparent) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function boxIntersectsPlayer(bx, by, bz) {
+  return (bx + 1 > player.pos.x - PW && bx < player.pos.x + PW &&
+          by + 1 > player.pos.y        && by < player.pos.y + PH &&
+          bz + 1 > player.pos.z - PW && bz < player.pos.z + PW);
+}
+
+/* ============================================================
+   7. УПРАВЛЕНИЕ
+   ============================================================ */
+const keys = Object.create(null);
+let pointerLocked = false;
+let mouseLeft = false, mouseRight = false;
+let rightClickEdge = false;
+
+const overlay = document.getElementById('overlay');
+const canvas = renderer.domElement;
+
+overlay.addEventListener('click', () => canvas.requestPointerLock());
+
+document.addEventListener('pointerlockchange', () => {
+  pointerLocked = (document.pointerLockElement === canvas);
+  overlay.style.display = pointerLocked ? 'none' : 'flex';
+  if (!pointerLocked) { mouseLeft = false; mouseRight = false; }
+});
+
+document.addEventListener('mousemove', (e) => {
+  if (!pointerLocked) return;
+  const sens = 0.0022;
+  player.yaw -= e.movementX * sens;
+  player.pitch -= e.movementY * sens;
+  const lim = Math.PI / 2 - 0.001;
+  player.pitch = Math.max(-lim, Math.min(lim, player.pitch));
+});
+
+document.addEventListener('mousedown', (e) => {
+  if (!pointerLocked) return;
+  if (e.button === 0) mouseLeft = true;
+  if (e.button === 2) { mouseRight = true; rightClickEdge = true; }
+});
+document.addEventListener('mouseup', (e) => {
+  if (e.button === 0) mouseLeft = false;
+  if (e.button === 2) mouseRight = false;
+});
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+
+document.addEventListener('keydown', (e) => {
+  keys[e.code] = true;
+  if (e.code === 'Space') e.preventDefault();
+  if (e.code.startsWith('Digit')) {
+    const n = parseInt(e.code.slice(5), 10);
+    if (n >= 1 && n <= 9) selectSlot(n - 1);
+  }
+});
+document.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+window.addEventListener('wheel', (e) => {
+  if (!pointerLocked) return;
+  const dir = e.deltaY > 0 ? 1 : -1;
+  selectSlot((selectedSlot + dir + 9) % 9);
+}, { passive: true });
+
+/* ============================================================
+   8. ХОТБАР
+   ============================================================ */
+const HOTBAR = [B.GRASS, B.DIRT, B.STONE, B.COBBLE, B.LOG, B.PLANKS, B.LEAVES, B.SAND, B.GLASS];
+let selectedSlot = 0;
+
+function tileToDataURL(tile) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 48;
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  const tc = tile % ATLAS_COLS, tr = Math.floor(tile / ATLAS_COLS);
+  ctx.drawImage(atlasCanvas, tc * TILE, tr * TILE, TILE, TILE, 0, 0, 48, 48);
+  return c.toDataURL();
+}
+
+const hotbarEl = document.getElementById('hotbar');
+HOTBAR.forEach((id, i) => {
+  const d = document.createElement('div');
+  d.className = 'slot';
+  d.style.backgroundImage = `url(${tileToDataURL(BLOCKS[id].side)})`;
+  d.innerHTML = `<span class="num">${i + 1}</span>`;
+  d.addEventListener('click', () => selectSlot(i));
+  hotbarEl.appendChild(d);
+});
+
+function selectSlot(i) {
+  selectedSlot = i;
+  [...hotbarEl.children].forEach((el, k) => el.classList.toggle('active', k === i));
+}
+selectSlot(0);
+
+/* ============================================================
+   9. РЕЙКАСТ (DDA)
+   ============================================================ */
+function raycast(origin, dir, maxDist) {
+  let x = Math.floor(origin.x), y = Math.floor(origin.y), z = Math.floor(origin.z);
+  const stepX = Math.sign(dir.x), stepY = Math.sign(dir.y), stepZ = Math.sign(dir.z);
+
+  const tDeltaX = stepX !== 0 ? Math.abs(1 / dir.x) : Infinity;
+  const tDeltaY = stepY !== 0 ? Math.abs(1 / dir.y) : Infinity;
+  const tDeltaZ = stepZ !== 0 ? Math.abs(1 / dir.z) : Infinity;
+
+  let tMaxX, tMaxY, tMaxZ;
+  if (stepX > 0) tMaxX = (x + 1 - origin.x) / dir.x;
+  else if (stepX < 0) tMaxX = (origin.x - x) / -dir.x;
+  else tMaxX = Infinity;
+
+  if (stepY > 0) tMaxY = (y + 1 - origin.y) / dir.y;
+  else if (stepY < 0) tMaxY = (origin.y - y) / -dir.y;
+  else tMaxY = Infinity;
+
+  if (stepZ > 0) tMaxZ = (z + 1 - origin.z) / dir.z;
+  else if (stepZ < 0) tMaxZ = (origin.z - z) / -dir.z;
+  else tMaxZ = Infinity;
+
+  let nx = 0, ny = 0, nz = 0, t = 0;
+
+  while (t <= maxDist) {
+    const b = getBlock(x, y, z);
+    if (b !== 0 && !BLOCKS[b].transparent) {
+      return { x, y, z, nx, ny, nz, block: b };
+    }
+    if (tMaxX < tMaxY && tMaxX < tMaxZ) {
+      x += stepX; t = tMaxX; tMaxX += tDeltaX; nx = -stepX; ny = 0; nz = 0;
+    } else if (tMaxY < tMaxZ) {
+      y += stepY; t = tMaxY; tMaxY += tDeltaY; nx = 0; ny = -stepY; nz = 0;
+    } else {
+      z += stepZ; t = tMaxZ; tMaxZ += tDeltaZ; nx = 0; ny = 0; nz = -stepZ;
+    }
+  }
+  return null;
+}
+
+/* ============================================================
+   10. ВЫДЕЛЕНИЕ БЛОКА
+   ============================================================ */
+const selBox = new THREE.LineSegments(
+  new THREE.EdgesGeometry(new THREE.BoxGeometry(1.004, 1.004, 1.004)),
+  new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.5 })
+);
+selBox.visible = false;
+scene.add(selBox);
+
+/* ============================================================
+   11. ЛОГИКА ДОБЫЧИ / УСТАНОВКИ
+   ============================================================ */
+let mineTarget = null;
+let mineProgress = 0;
+const minebarEl = document.getElementById('minebar');
+const minefillEl = document.getElementById('minefill');
+
+function tryBreak(dt, target) {
+  if (!target) { mineTarget = null; mineProgress = 0; return; }
+  const key = target.x + ',' + target.y + ',' + target.z;
+  if (!mineTarget || mineTarget.key !== key) {
+    mineTarget = { key, x: target.x, y: target.y, z: target.z };
+    mineProgress = 0;
+  }
+  const hard = BLOCKS[target.block].hard;
+  if (!isFinite(hard)) { mineProgress = 0; return; }
+  mineProgress += dt / hard;
+  if (mineProgress >= 1) {
+    setBlockAndUpdate(target.x, target.y, target.z, B.AIR);
+    mineProgress = 0;
+    mineTarget = null;
+  }
+}
+
+/* ============================================================
+   12. ДЕНЬ / НОЧЬ
+   ============================================================ */
+const DAY_LENGTH = 260;
+let timeOfDay = 0.12;
+const tmpColor = new THREE.Color();
+
+/* ============================================================
+   13. ОБНОВЛЕНИЕ
+   ============================================================ */
+const hudEl = document.getElementById('hud');
+const waterTint = document.getElementById('water-tint');
+let fpsAcc = 0, fpsFrames = 0, fps = 0;
+
+const forwardVec = new THREE.Vector3();
+const rightVec = new THREE.Vector3();
+const viewDir = new THREE.Vector3();
+
+function update(dt) {
+  /* --- время суток --- */
+  timeOfDay = (timeOfDay + dt / DAY_LENGTH) % 1;
+  const sunAngle = timeOfDay * Math.PI * 2;
+  const sunHeight = Math.sin(sunAngle);
+  const daylight = Math.max(0.16, Math.min(1, sunHeight * 1.8 + 0.38));
+
+  sun.position.set(Math.cos(sunAngle) * 90, sunHeight * 90, 35);
+  sun.intensity = daylight * 0.95;
+  ambient.intensity = 0.32 + daylight * 0.5;
+
+  const dayFactor = Math.max(0, Math.min(1, sunHeight * 2 + 0.42));
+  tmpColor.copy(NIGHT_COLOR).lerp(DAY_COLOR, dayFactor);
+  skyColor.copy(tmpColor);
+  scene.background = skyColor;
+  scene.fog.color.copy(skyColor);
+
+  /* --- ввод --- */
+  forwardVec.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+  rightVec.set(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+
+  let mx = 0, mz = 0;
+  if (keys['KeyW']) { mx += forwardVec.x; mz += forwardVec.z; }
+  if (keys['KeyS']) { mx -= forwardVec.x; mz -= forwardVec.z; }
+  if (keys['KeyD']) { mx += rightVec.x; mz += rightVec.z; }
+  if (keys['KeyA']) { mx -= rightVec.x; mz -= rightVec.z; }
+
+  const mlen = Math.hypot(mx, mz);
+  if (mlen > 0) { mx /= mlen; mz /= mlen; }
+
+  const sneaking = !!keys['ShiftLeft'] || !!keys['ShiftRight'];
+  const sprinting = (!!keys['ControlLeft'] || !!keys['ControlRight']) && mlen > 0 && !sneaking;
+
+  let speed = 4.5;
+  if (sneaking) speed = 1.5;
+  else if (sprinting) speed = 6.6;
+
+  const accel = player.onGround ? 22 : 6;
+  const k = Math.min(1, accel * dt);
+  player.vel.x += (mx * speed - player.vel.x) * k;
+  player.vel.z += (mz * speed - player.vel.z) * k;
+
+  /* --- гравитация / прыжок --- */
+  if (keys['Space'] && player.onGround) {
+    player.vel.y = 8.7;
+    player.onGround = false;
+  }
+  player.vel.y -= 30 * dt;
+  if (player.vel.y < -55) player.vel.y = -55;
+
+  /* --- движение с коллизиями (сабстепы) --- */
+  const maxMove = Math.max(
+    Math.abs(player.vel.x * dt),
+    Math.abs(player.vel.y * dt),
+    Math.abs(player.vel.z * dt)
+  );
+  const steps = Math.max(1, Math.ceil(maxMove / 0.1));
+  const sdt = dt / steps;
+
+  for (let s = 0; s < steps; s++) {
+    // X
+    const nx = player.pos.x + player.vel.x * sdt;
+    if (!collides(nx, player.pos.y, player.pos.z)) player.pos.x = nx;
+    else player.vel.x = 0;
+
+    // Z
+    const nz = player.pos.z + player.vel.z * sdt;
+    if (!collides(player.pos.x, player.pos.y, nz)) player.pos.z = nz;
+    else player.vel.z = 0;
+
+    // Y
+    const oldY = player.pos.y;
+    const ny = oldY + player.vel.y * sdt;
+    if (!collides(player.pos.x, ny, player.pos.z)) {
+      player.pos.y = ny;
+      player.onGround = false;
+    } else {
+      if (player.vel.y < 0) {
+        let snapped = Math.floor(ny) + 1;
+        if (collides(player.pos.x, snapped, player.pos.z)) snapped = oldY;
+        player.pos.y = snapped;
+        player.onGround = true;
+      } else {
+        player.pos.y = oldY;
+      }
+      player.vel.y = 0;
+    }
+  }
+
+  // Проверка "стоим на земле"
+  if (player.vel.y <= 0) {
+    player.onGround = collides(player.pos.x, player.pos.y - 0.06, player.pos.z);
+  }
+
+  // Падение из мира
+  if (player.pos.y < -8) {
+    player.pos.copy(findSpawn());
+    player.vel.set(0, 0, 0);
+  }
+
+  /* --- камера --- */
+  const eyeH = sneaking ? EYE - 0.22 : EYE;
+  camera.position.set(player.pos.x, player.pos.y + eyeH, player.pos.z);
+  camera.rotation.y = player.yaw;
+  camera.rotation.x = player.pitch;
+
+  const targetFov = sprinting ? 82 : 75;
+  camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 10);
+  camera.updateProjectionMatrix();
+
+  /* --- рейкаст --- */
+  camera.getWorldDirection(viewDir);
+  const target = raycast(camera.position, viewDir, 5.5);
+
+  if (target) {
+    selBox.visible = true;
+    selBox.position.set(target.x + 0.5, target.y + 0.5, target.z + 0.5);
+  } else {
+    selBox.visible = false;
+  }
+
+  /* --- добыча --- */
+  if (mouseLeft && pointerLocked && target) {
+    tryBreak(dt, target);
+  } else {
+    mineProgress = 0;
+    mineTarget = null;
+  }
+  if (mineProgress > 0) {
+    minebarEl.style.opacity = '1';
+    minefillEl.style.width = Math.min(100, mineProgress * 100) + '%';
+  } else {
+    minebarEl.style.opacity = '0';
+  }
+
+  /* --- установка блока --- */
+  if (rightClickEdge && pointerLocked && target) {
+    rightClickEdge = false;
+    const px = target.x + target.nx;
+    const py = target.y + target.ny;
+    const pz = target.z + target.nz;
+    if (getBlock(px, py, pz) === B.AIR && !boxIntersectsPlayer(px, py, pz)) {
+      setBlockAndUpdate(px, py, pz, HOTBAR[selectedSlot]);
+    }
+  }
+  rightClickEdge = false;
+
+  /* --- под водой --- */
+  const headBlock = getBlock(
+    Math.floor(player.pos.x),
+    Math.floor(player.pos.y + eyeH),
+    Math.floor(player.pos.z)
+  );
+  waterTint.style.opacity = headBlock === B.WATER ? '1' : '0';
+
+  /* --- HUD --- */
+  fpsAcc += dt; fpsFrames++;
+  if (fpsAcc >= 0.5) {
+    fps = Math.round(fpsFrames / fpsAcc);
+    fpsAcc = 0; fpsFrames = 0;
+  }
+  hudEl.innerHTML =
+    `FPS: ${fps}<br>` +
+    `XYZ: ${player.pos.x.toFixed(1)} / ${player.pos.y.toFixed(1)} / ${player.pos.z.toFixed(1)}<br>` +
+    `Время: ${(timeOfDay * 24).toFixed(1)} ч<br>` +
+    `Блок: ${BLOCKS[HOTBAR[selectedSlot]].name}`;
+}
+
+/* ============================================================
+   14. ЦИКЛ РЕНДЕРА
+   ============================================================ */
+let lastTime = 0;
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min((now - lastTime) / 1000, 0.08);
+  lastTime = now;
+  if (dt > 0) update(dt);
+  renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+/* ============================================================
+   15. СТАРТ
+   ============================================================ */
+setTimeout(() => {
+  generateWorld();
+
+  for (let cx = 0; cx < CX; cx++) {
+    for (let cz = 0; cz < CZ; cz++) {
+      buildChunk(cx, cz);
+    }
+  }
+
+  player.pos.copy(findSpawn());
+  player.yaw = Math.PI * 0.75;
+
+  document.getElementById('loading').style.display = 'none';
+
+  lastTime = performance.now();
+  requestAnimationFrame(animate);
+}, 80);
+</script>
+</body>
+</html>
